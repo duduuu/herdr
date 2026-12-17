@@ -1,0 +1,63 @@
+#!/bin/bash
+# Builds a release of the app for this machine and packs it:
+#
+#   scripts/package            -> dist/herdr-app-<os>-<arch>.tar.gz
+#   scripts/package <triple>   -> the same for another supported Rust target
+#
+# Linux: a folder holding herdr-app and the icon.
+# Windows (Git Bash): a folder holding herdr-app.exe and the icon.
+# The internal core is packaged separately.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+
+triple=${1:-}
+if [[ -n $triple ]]; then
+  case "$triple" in
+    *-linux-*) os=linux ;;
+    *-windows-*) os=windows ;;
+    *) echo "package: unsupported target $triple" >&2; exit 1 ;;
+  esac
+  arch=${triple%%-*}
+  bin=target/$triple/release
+else
+  case "$(uname -s)" in
+    Linux) os=linux ;;
+    MINGW* | MSYS* | CYGWIN*) os=windows ;;
+    *) echo "package: unsupported OS $(uname -s)" >&2; exit 1 ;;
+  esac
+  arch=$(uname -m)
+  bin=target/release
+fi
+case "$arch" in
+  x86_64 | amd64) arch=x86_64 ;;
+  arm64 | aarch64) arch=aarch64 ;;
+  *) echo "package: unsupported CPU $arch" >&2; exit 1 ;;
+esac
+target="$os-$arch"
+
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+
+echo "package: herdr-app $version for $target"
+for notice in LICENSE THIRD-PARTY-NOTICES; do
+  [[ -s $notice ]] || { echo "package: $notice is missing or empty" >&2; exit 1; }
+done
+cargo build --release --locked ${triple:+--target "$triple"}
+
+if [[ $os == linux ]]; then export TMPDIR=${TMPDIR:-/var/tmp}; fi
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p dist
+out="dist/herdr-app-$target.tar.gz"
+dir="$work/herdr-app"
+mkdir -p "$dir"
+if [[ $os == windows ]]; then cp "$bin/herdr-app.exe" "$dir/"; else cp "$bin/herdr-app" "$dir/"; fi
+cp assets/icons/herdr-ui-icon-clean.svg "$dir/herdr-app.svg"
+cp LICENSE THIRD-PARTY-NOTICES "$dir/"
+notices_path=herdr-app/THIRD-PARTY-NOTICES
+tar -czf "$out" -C "$work" herdr-app
+tar -xOf "$out" "$notices_path" | cmp - THIRD-PARTY-NOTICES
+license_path="${notices_path%/*}/LICENSE"
+tar -xOf "$out" "$license_path" | cmp - LICENSE
+echo "package: $out ($(sha256 "$out"))"

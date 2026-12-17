@@ -1,0 +1,51 @@
+# Herdr (internal build)
+
+Windows/Linux build of [Herdr](https://github.com/herdrdev/herdr-app) prepared for use on a company network,
+plus a desktop pets companion for Windows.
+
+| Folder | What | Based on |
+|---|---|---|
+| `herdr-app/` | Herdr desktop app (GPUI) | [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app) |
+| `herdr-core/` | `hc`, the terminal runtime the app talks to | [herdrdev/herdr-core](https://github.com/herdrdev/herdr-core) |
+| `herdr-pets-win/` | Desktop pets that react to agent status, and their Herdr mod | inspired by [hmu332233/herdr-pets](https://github.com/hmu332233/herdr-pets) |
+
+The upstream version each snapshot is based on is in its commit message.
+
+## What this build changes
+
+- Telemetry, feedback, update downloads and remote machine connections are disabled.
+- macOS support is removed: Windows and Linux only.
+- An offline installer bundle for Windows (app, core and pets together).
+
+Details: [`herdr-app/docs/internal/removed-features.md`](herdr-app/docs/internal/removed-features.md).
+
+## Install (Windows x64)
+
+Download `Herdr-internal-*-windows-x86_64.zip` from
+[Releases](../../releases), extract it and run `install.cmd`.
+No admin rights or network access are needed. See `README.txt` inside the zip.
+
+## Build
+
+The build scripts expect the three folders side by side, as here.
+
+```powershell
+git submodule update --init --depth 1                     # Ghostty sources
+python herdr-app\scripts\build-windows.py --build-only    # debug build of core and app
+python herdr-app\scripts\run-isolated.py                  # try it without touching an installed Herdr
+python herdr-app\scripts\package-windows.py               # release build -> herdr-app\dist\*.zip
+```
+
+`build-windows.py` puts Rust, Zig and libclang into `herdr-app\target\tools`.
+MSVC Build Tools must already be installed.
+
+## How this repository is updated
+
+Each commit is a snapshot. Upstream releases are merged in separate working
+copies of herdr-app and herdr-core that keep their full history, and the
+result is copied here with `python scripts/sync.py`.
+
+## License
+
+herdr-app and herdr-core are Apache 2.0; see `LICENSE` and `THIRD-PARTY-NOTICES`
+in each folder. This is not an official Herdr release.

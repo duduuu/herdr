@@ -1,0 +1,5 @@
+*.sh text eol=lf
+scripts/* text=auto eol=lf
+defaults/**/*.js text eol=lf
+api/**/*.d.ts text eol=lf
+tests/fixtures/**/*.js text eol=lf

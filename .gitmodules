@@ -1,0 +1,7 @@
+[submodule "herdr-app/vendor/ghostty"]
+	path = herdr-app/vendor/ghostty
+	url = https://github.com/ghostty-org/ghostty
+[submodule "herdr-core/vendor/ghostty"]
+	path = herdr-core/vendor/ghostty
+	url = https://github.com/ghostty-org/ghostty
+	shallow = true

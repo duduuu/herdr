@@ -1,0 +1,16 @@
+{
+  "place": "none",
+  "overlay": {
+    "width": 740,
+    "height": 540
+  },
+  "palette": [
+    {
+      "title": "Herdr Pets: Settings",
+      "command": "mod.open",
+      "args": { "name": "herdr-pets" },
+      "group": "Pets",
+      "words": "pets desktop overlay settings characters claude codex pi antigravity"
+    }
+  ]
+}
