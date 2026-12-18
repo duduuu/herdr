@@ -1,6 +1,6 @@
 # Herdr Pets for Windows (`herdr-pets-win`)
 
-macOS 전용 [`hmu332233/herdr-pets`](https://github.com/hmu332233/herdr-pets)에서 영감을 받아 **Windows 환경의 Herdr (`herdr-core` + `herdr-app`)**용으로 만든 네이티브 데스크톱 픽셀 펫 오버레이 + Herdr App 컴패니언 모드입니다.
+**Windows 환경의 Herdr (`herdr-core` + `herdr-app`)**용 네이티브 데스크톱 픽셀 펫 오버레이 + Herdr App 컴패니언 모드입니다.
 
 추가 SDK 설치 없이 Windows에 기본 내장된 `.NET Framework C# 컴파일러(csc.exe)`로 바로 빌드되는 초경량 네이티브 `.exe`입니다.
 
