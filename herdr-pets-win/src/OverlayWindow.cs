@@ -191,6 +191,7 @@ namespace HerdrPets
                 _didDrag = false;
                 _sim.DraggedPet = _lastPet;
                 _lastPet.IsDragging = true;
+                _lastPet.LastDragX = _lastPet.X;
                 _lastPet.DragOffsetX = _lastPet.X - screenPt.X;
                 _lastPet.DragOffsetY = _lastPet.Y - screenPt.Y;
                 Capture = true;
@@ -226,7 +227,13 @@ namespace HerdrPets
                 pet.IsDragging = false;
                 _sim.DraggedPet = null;
 
-                if (!_didDrag && e.Button == MouseButtons.Left)
+                if (_didDrag)
+                {
+                    pet.IsFalling = true;
+                    pet.FallTime = 0f;
+                    pet.Vy = 0f;
+                }
+                else if (e.Button == MouseButtons.Left)
                 {
                     PetSettings settings = _getSettings();
                     if (settings.ClickToFocus && !pet.IsDemo)

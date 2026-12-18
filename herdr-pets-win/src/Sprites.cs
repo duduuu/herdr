@@ -36,7 +36,8 @@ namespace HerdrPets
             PetCharacter.Mochi,
             PetCharacter.Duck,
             PetCharacter.Jelly,
-            PetCharacter.Bot
+            PetCharacter.Bot,
+            PetCharacter.Puppy
         };
 
         public static readonly PetCharacter[] GenericCharacters = new PetCharacter[]
@@ -44,7 +45,8 @@ namespace HerdrPets
             PetCharacter.Mochi,
             PetCharacter.Duck,
             PetCharacter.Jelly,
-            PetCharacter.Bot
+            PetCharacter.Bot,
+            PetCharacter.Puppy
         };
 
         private static readonly PetPose[] AllPoses = new PetPose[]
@@ -81,6 +83,7 @@ namespace HerdrPets
                 case PetCharacter.Duck: return "Duck";
                 case PetCharacter.Jelly: return "Jelly";
                 case PetCharacter.Bot: return "Bot";
+                case PetCharacter.Puppy: return "Puppy";
                 default: return c.ToString();
             }
         }
@@ -200,6 +203,14 @@ namespace HerdrPets
             }
         }
 
+        private static float GetVisualScaleBoost(PetCharacter character)
+        {
+            // Full-bodied upright bipedal characters look visually slimmer at equal height;
+            // give Puppy a slight boost so its head & visual presence match rounder pets.
+            if (character == PetCharacter.Puppy) return 1.28f;
+            return 1.0f;
+        }
+
         public static SpriteFrame[] GetFrames(PetCharacter character, PetPose pose, bool flipX, int targetSizePx)
         {
             if (character == PetCharacter.Auto || character == PetCharacter.AllRandom)
@@ -221,7 +232,7 @@ namespace HerdrPets
                 return ScaledCache[cacheKey];
             }
 
-            float ratio = targetSizePx / 48.0f;
+            float ratio = (targetSizePx / 48.0f) * GetVisualScaleBoost(character);
             SpriteFrame[] result = new SpriteFrame[rawList.Count];
             for (int i = 0; i < rawList.Count; i++)
             {
@@ -263,17 +274,24 @@ namespace HerdrPets
         {
             if (character == PetCharacter.Auto || character == PetCharacter.AllRandom)
                 character = PetCharacter.Claude;
-            SpriteFrame[] frames = GetFrames(character, PetPose.Working, false, (int)(boxSize * 0.78f));
+            SpriteFrame[] frames = GetFrames(character, PetPose.Working, false, (int)(boxSize * 0.82f));
             Bitmap bmp = new Bitmap(boxSize, boxSize, PixelFormat.Format32bppPArgb);
             using (Graphics g = Graphics.FromImage(bmp))
             {
+                g.CompositingQuality = CompositingQuality.HighQuality;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.SmoothingMode = SmoothingMode.HighQuality;
                 g.Clear(Color.Transparent);
                 if (frames.Length > 0)
                 {
                     SpriteFrame f = frames[0];
-                    float x = (boxSize - f.Width) / 2f;
-                    float y = (boxSize - f.Height) / 2f;
-                    g.DrawImageUnscaled(f.Image, (int)x, (int)y);
+                    float maxDim = boxSize - 4f;
+                    float fit = Math.Min(1.0f, Math.Min(maxDim / f.Width, maxDim / f.Height));
+                    float dw = f.Width * fit;
+                    float dh = f.Height * fit;
+                    float x = (boxSize - dw) / 2f;
+                    float y = (boxSize - dh) / 2f;
+                    g.DrawImage(f.Image, new RectangleF(x, y, dw, dh));
                 }
             }
             return bmp;

@@ -15,11 +15,12 @@ namespace HerdrPets
         Codex = 3,
         Pi = 4,
         Agy = 5,
-        // 4 original generic characters
+        // 5 original generic characters
         Mochi = 6,
         Duck = 7,
         Jelly = 8,
-        Bot = 9
+        Bot = 9,
+        Puppy = 10
     }
 
     public enum MotionMode

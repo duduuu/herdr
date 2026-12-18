@@ -21,14 +21,14 @@ macOS 전용 [`hmu332233/herdr-pets`](https://github.com/hmu332233/herdr-pets)�
 - **우클릭:** 에이전트 포커스 / 캐릭터 변경 / 설정 열기 / 종료 빠른 메뉴.
 - **호버 툴팁:** 펫에 마우스를 올리면 에이전트 이름, 주소(`t7`), 상태 메시지를 표시합니다.
 
-### 3. 8종 캐릭터 (전용 4종 + 자체 제작 범용 4종) & Herdr 인앱 설정
+### 3. 9종 캐릭터 (전용 4종 + 자체 제작 범용 5종) & Herdr 인앱 설정
 - **에이전트 전용 캐릭터 (자동 매핑, 타 에이전트 혼용 방지):**
   - `claude-code` / `claude` → **Claude**
   - `codex` → **Codex** (공식 Codex 그라데이션 구름 + `>_` 애니메이션)
   - `pi` → **Pi**
   - `antigravity` / `agy` → **Antigravity**
-- **자체 제작 오리지널 범용 캐릭터 4종 (`scripts/gen-original-pets.py`):**
-  - **Mochi**, **Duck**, **Jelly**, **Bot** (4종 모두 `Working / Blocked / Celebrate / Resting` 멀티프레임 애니메이션 지원)
+- **자체 제작 오리지널 범용 캐릭터 5종:**
+  - **Mochi**, **Duck**, **Jelly**, **Bot**, **Puppy** (모두 `Working / Blocked / Celebrate / Resting` 멀티프레임 애니메이션 지원)
 - **Herdr 인앱 설정창** (사이드바 좌측 하단 Claude 아이콘 버튼 또는 `Ctrl+Shift+P` → `Herdr Pets: Settings`):
   - 크기 (`38px` ~ `80px`), 움직임 모드 (`Taskbar Walk` / `Free Roam` / `Calm`), 멀티 모니터, 이름 라벨, 커서 추적, Demo Mode, Windows 자동 실행
   - `Agents` 탭 또는 사이드바 `Agents` 목록 우클릭으로 세션별 펫 개별 지정 (사이드바 아이콘 실시간 양방향 동기화)

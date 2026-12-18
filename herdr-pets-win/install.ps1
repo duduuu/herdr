@@ -55,7 +55,7 @@ if (-not $SkipMod) {
         Copy-Item -Force $legacySettings $sharedSettings
     }
 
-    Write-Host "Installed Herdr App Pets Settings mod + 8 pet icons: $modDest" -ForegroundColor Green
+    Write-Host "Installed Herdr App Pets Settings mod + 9 pet icons: $modDest" -ForegroundColor Green
 
     # 3. Install pet-synced personal layout ('Herdr (Pets)')
     if (-not $SkipLayout -and (Test-Path (Join-Path $herdrHome "layouts\main.json"))) {

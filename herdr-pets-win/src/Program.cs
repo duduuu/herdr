@@ -475,6 +475,18 @@ namespace HerdrPets
             using (Graphics g = Graphics.FromImage(canvas))
             {
                 List<PetEntity> pets = sim.GetPets();
+                // Test umbrella parachute descent & landing rendering
+                if (pets.Count > 0)
+                {
+                    pets[0].Y = 140f;
+                    pets[0].IsFalling = true;
+                    pets[0].FallTime = 0f;
+                    for (int f = 0; f < 10; f++)
+                        sim.Step(0.033f, settings, area, new Point(640, 360));
+                    if (!pets[0].IsParachuting)
+                        throw new Exception("Umbrella parachute did not open during high drop");
+                }
+
                 for (int i = 0; i < pets.Count; i++)
                 {
                     int ox, oy;

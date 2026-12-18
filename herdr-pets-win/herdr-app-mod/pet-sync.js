@@ -9,6 +9,7 @@ export const CHARACTERS = [
   { key: "duck", name: "Duck", enumName: "Duck", dedicated: false },
   { key: "jelly", name: "Jelly", enumName: "Jelly", dedicated: false },
   { key: "bot", name: "Bot", enumName: "Bot", dedicated: false },
+  { key: "puppy", name: "Puppy", enumName: "Puppy", dedicated: false },
 ];
 
 export const DEDICATED_CHARACTERS = CHARACTERS.filter(c => c.dedicated);

@@ -409,7 +409,7 @@ export default class HerdrPetsSettings extends View {
       .child(
         h_flex().w_full().min_w(0).gap(8).children([
           { val: "Auto", title: "Auto (Default)", desc: "Dedicated pets for Claude, Codex, Pi, Antigravity" },
-          { val: "AllRandom", title: "Random Generic", desc: "Assign one of the 4 generic pets to each session" },
+          { val: "AllRandom", title: "Random Generic", desc: "Assign one of the 5 generic pets to each session" },
         ].map(m => {
           const active = curMode === m.val.toLowerCase();
           return v_flex().id(`mode-${m.val}`).flex_1().min_w(0).p(10).gap(3).rounded(8).cursor_pointer()
@@ -530,7 +530,7 @@ export default class HerdrPetsSettings extends View {
           .child(
             h_flex().h(46).flex_none().px(18).items_center().justify_between().border_b(1).border_color(t.border)
               .child(div().text_size(14.5).font_semibold().text_color(t.foreground).child(
-                this.tab === "general" ? "General" : this.tab === "agents" ? "Active Agents" : "Characters (8)"
+                this.tab === "general" ? "General" : this.tab === "agents" ? "Active Agents" : "Characters (9)"
               ))
               .child(
                 div().id("pets-close").px(8).py(4).rounded(6).cursor_pointer().text_size(12).text_color(t.muted)

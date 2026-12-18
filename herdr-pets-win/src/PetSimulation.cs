@@ -19,6 +19,18 @@ namespace HerdrPets
         public int Size;
     }
 
+    public class DustPuff
+    {
+        public string OwnerAddress;
+        public float X;
+        public float Y;
+        public float Vx;
+        public float Vy;
+        public float Life;
+        public float MaxLife;
+        public float Radius;
+    }
+
     public class PetEntity
     {
         public string Address;
@@ -49,6 +61,15 @@ namespace HerdrPets
         public bool IsDragging;
         public float DragOffsetX;
         public float DragOffsetY;
+        public float LastDragX;
+        public float DragSwing;
+        public bool IsFalling;
+        public bool IsParachuting;
+        public float FallTime;
+        public float UmbrellaOpen;      // 0..1 spring open animation
+        public float UmbrellaClose;     // >0 while folding away after landing
+        public float LandingSquish;     // >0 brief soft squash on touchdown
+        public bool IsChasingCursor;    // hysteresis flag so blocked pets never dodge clicks
         public float ConfettiTimer;
     }
 
@@ -57,6 +78,7 @@ namespace HerdrPets
         private readonly Random _rng = new Random();
         private readonly Dictionary<string, PetEntity> _pets = new Dictionary<string, PetEntity>(StringComparer.OrdinalIgnoreCase);
         private readonly List<ConfettiParticle> _particles = new List<ConfettiParticle>();
+        private readonly List<DustPuff> _puffs = new List<DustPuff>();
         private float _demoCycleTime;
 
         private static readonly Color[] ConfettiColors = new Color[]
@@ -215,27 +237,97 @@ namespace HerdrPets
 
                 if (pet.IsDragging)
                 {
+                    float dragDx = pet.X - pet.LastDragX;
+                    pet.LastDragX = pet.X;
+                    pet.DragSwing = Clamp(pet.DragSwing * 0.82f + dragDx * 0.45f, -22f, 22f);
                     pet.HopOffset = 0;
                     pet.HopVelocity = 0;
+                    pet.IsFalling = false;
+                    pet.IsParachuting = false;
+                    pet.UmbrellaOpen = 0f;
+                    pet.UmbrellaClose = 0f;
+                    pet.LandingSquish = 0f;
                     continue;
                 }
 
-                if (motion != MotionMode.FreeRoam && pet.Status != "blocked" && pet.Status != "error")
+                // Decay drag swing & post-landing effects
+                pet.DragSwing *= 0.84f;
+                if (pet.LandingSquish > 0f)
+                    pet.LandingSquish = Math.Max(0f, pet.LandingSquish - dt * 4.5f);
+                if (pet.UmbrellaClose > 0f)
+                    pet.UmbrellaClose = Math.Max(0f, pet.UmbrellaClose - dt * 5.2f);
+
+                // Umbrella float-down / gravity when dropped above the taskbar floor
+                if (motion != MotionMode.FreeRoam && (pet.IsFalling || pet.Y < maxY - 2))
                 {
                     if (pet.Y < maxY - 1)
                     {
-                        pet.Vy += 980f * dt;
-                        pet.Y += pet.Vy * dt;
+                        pet.IsFalling = true;
+                        pet.FallTime += dt;
+
+                        // After a brief initial drop (0.10s), pop open the cute umbrella if still high enough!
+                        if (!pet.IsParachuting && pet.FallTime >= 0.10f && (maxY - pet.Y) > 42f)
+                        {
+                            pet.IsParachuting = true;
+                            pet.UmbrellaOpen = 0.05f;
+                        }
+
+                        if (pet.IsParachuting)
+                        {
+                            pet.UmbrellaOpen = Math.Min(1.0f, pet.UmbrellaOpen + dt * 5.8f);
+                            // Gentle parachute terminal velocity + soft pendulum sway
+                            float targetVy = 112f;
+                            pet.Vy += (targetVy - pet.Vy) * Math.Min(1f, dt * 7.5f);
+                            float swayVx = (float)Math.Cos(pet.FallTime * 3.1f) * 44f;
+                            pet.Vx = swayVx;
+                            pet.X += pet.Vx * dt;
+                            pet.Y += pet.Vy * dt;
+                            pet.FacingLeft = swayVx < 0;
+                        }
+                        else
+                        {
+                            pet.Vy += 920f * dt;
+                            pet.Y += pet.Vy * dt;
+                        }
+
                         if (pet.Y >= maxY)
                         {
                             pet.Y = maxY;
                             pet.Vy = 0;
+                            pet.Vx = 0;
+                            if (pet.IsParachuting)
+                            {
+                                pet.UmbrellaClose = 1.0f;
+                                pet.LandingSquish = 1.0f;
+                                SpawnLandingPuffs(pet.Address, pet.X, pet.Y);
+                            }
+                            else if (pet.FallTime > 0.14f)
+                            {
+                                pet.LandingSquish = 0.7f;
+                                SpawnLandingPuffs(pet.Address, pet.X, pet.Y);
+                            }
+                            pet.IsFalling = false;
+                            pet.IsParachuting = false;
+                            pet.FallTime = 0f;
+                            pet.UmbrellaOpen = 0f;
+                            pet.TargetX = pet.X;
+                            pet.TargetY = pet.Y;
+                        }
+                        else
+                        {
+                            if (pet.X < minX) pet.X = minX;
+                            if (pet.X > maxX) pet.X = maxX;
+                            continue;
                         }
                     }
                     else
                     {
                         pet.Y = maxY;
                         pet.Vy = 0;
+                        pet.IsFalling = false;
+                        pet.IsParachuting = false;
+                        pet.FallTime = 0f;
+                        pet.UmbrellaOpen = 0f;
                     }
                 }
 
@@ -287,6 +379,23 @@ namespace HerdrPets
                 pt.Vy += 260f * dt;
                 pt.Vx *= 0.985f;
             }
+
+            // Update soft landing dust puffs
+            for (int i = _puffs.Count - 1; i >= 0; i--)
+            {
+                DustPuff pf = _puffs[i];
+                pf.Life += dt;
+                if (pf.Life >= pf.MaxLife)
+                {
+                    _puffs.RemoveAt(i);
+                    continue;
+                }
+                pf.X += pf.Vx * dt;
+                pf.Y += pf.Vy * dt;
+                pf.Vx *= 0.92f;
+                pf.Vy *= 0.92f;
+                pf.Radius += dt * 7f;
+            }
         }
 
         private void UpdateBlockedPet(
@@ -294,25 +403,39 @@ namespace HerdrPets
             int minX, int maxX, int minY, int maxY,
             Point cursorScreen, int spriteSize)
         {
+            bool isHovered = string.Equals(HoveredAddress, pet.Address, StringComparison.OrdinalIgnoreCase);
+
             if (settings.ChaseCursorWhenBlocked)
             {
-                float desiredX = cursorScreen.X + (pet.X < cursorScreen.X ? -spriteSize * 0.9f : spriteSize * 0.9f);
-                float desiredY = settings.GetMotionEnum() == MotionMode.FreeRoam
-                    ? cursorScreen.Y + spriteSize * 0.55f
+                bool freeRoam = settings.GetMotionEnum() == MotionMode.FreeRoam;
+                float targetX = Clamp(cursorScreen.X, minX, maxX);
+                float targetY = freeRoam
+                    ? Clamp(cursorScreen.Y + spriteSize * 0.45f, minY, maxY)
                     : maxY;
 
-                desiredX = Clamp(desiredX, minX, maxX);
-                desiredY = Clamp(desiredY, minY, maxY);
+                float dx = targetX - pet.X;
+                float dy = targetY - pet.Y;
+                float distToCursor = (float)Math.Sqrt(dx * dx + dy * dy);
 
-                float dx = desiredX - pet.X;
-                float dy = desiredY - pet.Y;
-                float dist = (float)Math.Sqrt(dx * dx + dy * dy);
+                // Hysteresis: start chasing only when cursor moves far away; stop once nearby
+                // and NEVER dodge backward when the user moves the cursor toward the pet to click it!
+                float startChaseDist = Math.Max(115f, spriteSize * 2.1f);
+                float stopChaseDist = Math.Max(64f, spriteSize * 1.15f);
 
-                if (dist > 14f)
+                if (isHovered || distToCursor <= stopChaseDist)
+                {
+                    pet.IsChasingCursor = false;
+                }
+                else if (distToCursor > startChaseDist)
+                {
+                    pet.IsChasingCursor = true;
+                }
+
+                if (pet.IsChasingCursor && distToCursor > stopChaseDist)
                 {
                     float speed = 230f;
-                    pet.Vx = (dx / dist) * speed;
-                    pet.Vy = (dy / dist) * speed;
+                    pet.Vx = (dx / distToCursor) * speed;
+                    pet.Vy = (dy / distToCursor) * speed;
                     pet.X += pet.Vx * dt;
                     pet.Y += pet.Vy * dt;
                     pet.FacingLeft = dx < 0;
@@ -321,17 +444,21 @@ namespace HerdrPets
                 {
                     pet.Vx = 0;
                     pet.Vy = 0;
-                    pet.FacingLeft = cursorScreen.X < pet.X;
-                    if (pet.HopOffset == 0 && (int)(pet.AnimTime * 2.4f) % 2 == 0)
+                    if (!isHovered)
                     {
-                        pet.HopVelocity = 155f;
+                        pet.FacingLeft = cursorScreen.X < pet.X;
+                        if (pet.HopOffset == 0 && (int)(pet.AnimTime * 2.4f) % 2 == 0)
+                        {
+                            pet.HopVelocity = 155f;
+                        }
                     }
                 }
             }
             else
             {
+                pet.IsChasingCursor = false;
                 pet.Vx = 0;
-                if (pet.HopOffset == 0 && (int)(pet.AnimTime * 2.2f) % 2 == 0)
+                if (!isHovered && pet.HopOffset == 0 && (int)(pet.AnimTime * 2.2f) % 2 == 0)
                     pet.HopVelocity = 145f;
             }
         }
@@ -431,10 +558,29 @@ namespace HerdrPets
             }
         }
 
+        private void SpawnLandingPuffs(string ownerAddress, float x, float y)
+        {
+            float[] dirs = new float[] { -1.0f, -0.45f, 0.45f, 1.0f };
+            for (int i = 0; i < dirs.Length; i++)
+            {
+                _puffs.Add(new DustPuff
+                {
+                    OwnerAddress = ownerAddress,
+                    X = x + dirs[i] * 8f,
+                    Y = y - 3f,
+                    Vx = dirs[i] * (38f + (float)_rng.NextDouble() * 24f),
+                    Vy = -14f - (float)_rng.NextDouble() * 18f,
+                    Life = 0f,
+                    MaxLife = 0.36f + (float)_rng.NextDouble() * 0.14f,
+                    Radius = 3.5f + (float)_rng.NextDouble() * 2f
+                });
+            }
+        }
+
         public static Size GetMiniCanvasSize(int petSizePx)
         {
-            int w = Math.Max(230, petSizePx + 150);
-            int h = Math.Max(165, petSizePx + 112);
+            int w = Math.Max(230, petSizePx + 164);
+            int h = Math.Max(216, (int)(petSizePx * 1.35f) + 156);
             return new Size(w, h);
         }
 
@@ -465,10 +611,12 @@ namespace HerdrPets
                 extraBob = (float)Math.Abs(Math.Sin(pet.AnimTime * 7.5f)) * 4f;
             }
 
-            // 1. Soft ground shadow
+            // 1. Soft ground shadow (subtle when high in air / parachuting)
             float shadowW = Math.Max(22f, frame.Width * 0.66f);
             float shadowH = Math.Max(6f, settings.PetSizePx * 0.14f);
-            int shadowAlpha = Math.Max(28, (int)(88 - (pet.HopOffset + extraBob) * 1.3f));
+            int shadowAlpha = (pet.IsDragging || pet.IsParachuting || pet.IsFalling)
+                ? 24
+                : Math.Max(28, (int)(88 - (pet.HopOffset + extraBob) * 1.3f));
             using (SolidBrush shadowBrush = new SolidBrush(Color.FromArgb(shadowAlpha, 12, 14, 22)))
             {
                 g.FillEllipse(shadowBrush,
@@ -478,21 +626,82 @@ namespace HerdrPets
                     shadowH);
             }
 
-            // 2. Draw sprite anchored horizontally by centroidX so animated limbs don't jitter!
+            // 2. Draw sprite anchored horizontally by centroidX, with gentle swing/squish when dragged, parachuting, or landing!
             float drawX = centerX - frame.Width * frame.AnchorX;
             float drawY = footY - frame.Height - pet.HopOffset - extraBob;
-            g.DrawImageUnscaled(frame.Image, (int)Math.Round(drawX), (int)Math.Round(drawY));
 
-            // 3. Status badge above head
-            DrawStatusBadge(g, pet, centerX, drawY, frame.Width, frame.Height);
+            float tiltDeg = 0f;
+            float scaleX = 1f;
+            float scaleY = 1f;
+            if (pet.IsDragging)
+            {
+                tiltDeg = Clamp(-pet.DragSwing * 1.15f, -24f, 24f);
+            }
+            else if (pet.IsParachuting)
+            {
+                tiltDeg = (float)Math.Sin(pet.FallTime * 3.1f) * 11f;
+            }
+            else if (pet.LandingSquish > 0.01f)
+            {
+                float sq = (float)Math.Sin(pet.LandingSquish * Math.PI);
+                scaleX = 1f + sq * 0.18f;
+                scaleY = 1f - sq * 0.16f;
+            }
+
+            // Umbrella visual (open while parachuting, smoothly folding away right after landing)
+            float umbProgress = 0f;
+            if (pet.IsParachuting) umbProgress = pet.UmbrellaOpen;
+            else if (pet.UmbrellaClose > 0.01f) umbProgress = pet.UmbrellaClose;
+
+            if (umbProgress > 0.02f)
+            {
+                DrawUmbrella(g, pet, centerX, drawY, settings.PetSizePx, umbProgress, tiltDeg);
+            }
+
+            if (Math.Abs(tiltDeg) > 0.3f || Math.Abs(scaleX - 1f) > 0.005f)
+            {
+                GraphicsState st = g.Save();
+                float pivotX = centerX;
+                float pivotY = pet.IsDragging ? (drawY + frame.Height * 0.25f) : (footY - pet.HopOffset - extraBob);
+                g.TranslateTransform(pivotX, pivotY);
+                if (Math.Abs(tiltDeg) > 0.3f) g.RotateTransform(tiltDeg);
+                if (Math.Abs(scaleX - 1f) > 0.005f) g.ScaleTransform(scaleX, scaleY);
+                g.DrawImageUnscaled(frame.Image, (int)Math.Round(drawX - pivotX), (int)Math.Round(drawY - pivotY));
+                g.Restore(st);
+            }
+            else
+            {
+                g.DrawImageUnscaled(frame.Image, (int)Math.Round(drawX), (int)Math.Round(drawY));
+            }
+
+            // 3. Status badge above head (hide while umbrella is open so it stays clean)
+            if (umbProgress <= 0.05f)
+            {
+                DrawStatusBadge(g, pet, centerX, drawY, frame.Width, frame.Height);
+            }
 
             // 4. Label / hover tooltip pill
             LabelMode labelMode = settings.GetLabelEnum();
             bool showLabel = (labelMode == LabelMode.Always) || (labelMode == LabelMode.OnHover && isHovered);
-            if (showLabel)
+            if (showLabel && !pet.IsParachuting)
             {
                 float pillBottom = drawY - (pet.Status == "blocked" || pet.Status == "error" ? 30f : 12f);
                 DrawNamePill(g, pet, centerX, pillBottom, canvasW, isHovered);
+            }
+
+            // 5. Soft landing dust puffs
+            for (int i = 0; i < _puffs.Count; i++)
+            {
+                DustPuff pf = _puffs[i];
+                if (!string.Equals(pf.OwnerAddress, pet.Address, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                float lx = pf.X - originX;
+                float ly = pf.Y - originY;
+                int alpha = (int)(185 * Math.Max(0f, 1f - pf.Life / pf.MaxLife));
+                using (SolidBrush br = new SolidBrush(Color.FromArgb(alpha, 245, 248, 255)))
+                {
+                    g.FillEllipse(br, lx - pf.Radius, ly - pf.Radius, pf.Radius * 2f, pf.Radius * 2f);
+                }
             }
 
             // 5. Confetti particles
@@ -514,6 +723,8 @@ namespace HerdrPets
 
         private static PetPose MapStatusToPose(PetEntity pet)
         {
+            if (pet.IsDragging) return PetPose.Celebrate;
+            if (pet.IsParachuting) return PetPose.Celebrate;
             if (pet.Status == "blocked" || pet.Status == "error")
             {
                 if (Math.Abs(pet.Vx) > 20f || Math.Abs(pet.Vy) > 20f)
@@ -523,6 +734,111 @@ namespace HerdrPets
             if (pet.Status == "done") return PetPose.Celebrate;
             if (pet.Status == "working") return PetPose.Working;
             return PetPose.Resting;
+        }
+
+        private static Color GetUmbrellaColor(PetCharacter ch)
+        {
+            switch (ch)
+            {
+                case PetCharacter.Claude: return Color.FromArgb(255, 226, 126, 92);
+                case PetCharacter.Codex: return Color.FromArgb(255, 118, 134, 255);
+                case PetCharacter.Pi: return Color.FromArgb(255, 112, 198, 255);
+                case PetCharacter.Agy: return Color.FromArgb(255, 248, 192, 56);
+                case PetCharacter.Puppy: return Color.FromArgb(255, 66, 132, 244);
+                case PetCharacter.Mochi: return Color.FromArgb(255, 246, 146, 168);
+                case PetCharacter.Duck: return Color.FromArgb(255, 250, 152, 68);
+                case PetCharacter.Jelly: return Color.FromArgb(255, 76, 214, 196);
+                case PetCharacter.Bot: return Color.FromArgb(255, 132, 168, 224);
+                default: return Color.FromArgb(255, 242, 108, 118);
+            }
+        }
+
+        private static void DrawUmbrella(Graphics g, PetEntity pet, float centerX, float petTopY, int petSizePx, float progress, float tiltDeg)
+        {
+            // Spring overshoot curve when opening (0 -> 1.12 -> 1.0)
+            float scale;
+            if (pet.IsParachuting)
+            {
+                float t = Clamp(progress, 0f, 1f);
+                scale = (t < 0.7f) ? (t / 0.7f) * 1.10f : (1.10f - ((t - 0.7f) / 0.3f) * 0.10f);
+            }
+            else
+            {
+                scale = Clamp(progress, 0f, 1f);
+            }
+
+            int alpha = (int)(255 * Clamp(progress * 1.6f, 0f, 1f));
+            float canopyW = Math.Max(46f, petSizePx * 1.18f) * scale;
+            float canopyH = canopyW * 0.50f;
+            float stemLen = Math.Max(22f, petSizePx * 0.56f) * scale;
+
+            Color mainCol = GetUmbrellaColor(pet.Character);
+            Color fillMain = Color.FromArgb(alpha, mainCol.R, mainCol.G, mainCol.B);
+            Color fillLight = Color.FromArgb(alpha,
+                Math.Min(255, mainCol.R + 48),
+                Math.Min(255, mainCol.G + 48),
+                Math.Min(255, mainCol.B + 48));
+            Color outlineCol = Color.FromArgb(alpha, 38, 42, 56);
+            Color handleCol = Color.FromArgb(alpha, 96, 72, 54);
+
+            GraphicsState st = g.Save();
+            float anchorY = petTopY + petSizePx * 0.22f;
+            g.TranslateTransform(centerX, anchorY);
+            if (Math.Abs(tiltDeg) > 0.3f) g.RotateTransform(tiltDeg * 0.85f);
+
+            float canopyBottomY = -stemLen;
+            float canopyTopY = canopyBottomY - canopyH;
+
+            // 1. Umbrella stem + cute J-handle
+            using (Pen stemPen = new Pen(handleCol, Math.Max(2.2f, petSizePx * 0.048f)))
+            {
+                stemPen.StartCap = LineCap.Round;
+                stemPen.EndCap = LineCap.Round;
+                g.DrawLine(stemPen, 0f, canopyTopY - 4f, 0f, 2f);
+                g.DrawArc(stemPen, 0f, -4f, 8f * scale, 8f * scale, 0f, 180f);
+            }
+
+            // 2. Scalloped dome canopy
+            RectangleF domeRect = new RectangleF(-canopyW / 2f, canopyTopY, canopyW, canopyH * 2f);
+            using (GraphicsPath dome = new GraphicsPath())
+            {
+                dome.AddArc(domeRect, 180f, 180f);
+                // Three cute scalloped arches along bottom rim
+                float seg = canopyW / 3f;
+                float rimH = Math.Max(5f, canopyH * 0.26f);
+                dome.AddArc(canopyW / 2f - seg, canopyBottomY - rimH / 2f, seg, rimH, 0f, -180f);
+                dome.AddArc(-seg / 2f, canopyBottomY - rimH / 2f, seg, rimH, 0f, -180f);
+                dome.AddArc(-canopyW / 2f, canopyBottomY - rimH / 2f, seg, rimH, 0f, -180f);
+                dome.CloseFigure();
+
+                using (SolidBrush br = new SolidBrush(fillMain))
+                    g.FillPath(br, dome);
+
+                // Center lighter stripe panel for classic parasol look
+                using (GraphicsPath stripe = new GraphicsPath())
+                {
+                    float sw = canopyW * 0.36f;
+                    stripe.AddArc(-sw / 2f, canopyTopY, sw, canopyH * 2f, 180f, 180f);
+                    stripe.CloseFigure();
+                    using (SolidBrush lbr = new SolidBrush(fillLight))
+                        g.FillPath(lbr, stripe);
+                }
+
+                using (Pen outlinePen = new Pen(outlineCol, Math.Max(1.8f, petSizePx * 0.036f)))
+                {
+                    outlinePen.LineJoin = LineJoin.Round;
+                    g.DrawPath(outlinePen, dome);
+                }
+            }
+
+            // 3. Cute little top finial tip
+            using (SolidBrush tipBr = new SolidBrush(outlineCol))
+            {
+                float tr = Math.Max(2.2f, petSizePx * 0.045f);
+                g.FillEllipse(tipBr, -tr, canopyTopY - tr * 1.8f, tr * 2f, tr * 2f);
+            }
+
+            g.Restore(st);
         }
 
         private static SpriteFrame PickFrame(SpriteFrame[] frames, PetPose pose, PetEntity pet)
