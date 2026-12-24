@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Automations",
+  "overlay": { "kind": "dialog", "modal": true, "width": 780, "height": 640 },
+  "palette": [
+    { "title": "Automations", "command": "mod.open", "args": { "name": "automations" }, "group": "Automations", "words": "schedule cron timer recurring repeat agent task" }
+  ]
+}

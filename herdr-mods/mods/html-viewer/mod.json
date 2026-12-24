@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "HTML viewer",
+  "link_handlers": [{ "kind": "file", "pattern": "(?i)\\.html?$" }],
+  "palette": [
+    { "title": "HTML viewer", "command": "pane.split", "args": { "direction": "right", "mod": "html-viewer" }, "group": "Viewers", "words": "html htm web page preview report" },
+    { "title": "HTML viewer in a new tab", "command": "tab.new", "args": { "mod": "html-viewer", "name": "HTML" }, "group": "Viewers", "words": "html htm web page preview report" }
+  ]
+}
