@@ -10,7 +10,7 @@ plus a desktop pets companion for Windows.
 | `herdr-pets-win/` | Desktop pets that react to agent status, and their Herdr mod | original |
 | `herdr-mods/` | Herdr mods: Markdown viewer, HTML viewer, scheduled automations | original |
 
-The upstream version each snapshot is based on is in its commit message.
+The upstream release each folder is based on is recorded in `scripts/upstream.json`.
 
 ## What this build changes
 
@@ -40,11 +40,19 @@ python herdr-app\scripts\package-windows.py               # release build -> her
 `build-windows.py` puts Rust, Zig and libclang into `herdr-app\target\tools`.
 MSVC Build Tools must already be installed.
 
-## How this repository is updated
+## Following upstream
 
-Each commit is a snapshot. Upstream releases are merged in separate working
-copies of herdr-app and herdr-core that keep their full history, and the
-result is copied here with `python scripts/sync.py`.
+All work happens in this repository. New official releases are merged into
+their folder with:
+
+```powershell
+python scripts\upstream.py check              # is there a newer release?
+python scripts\upstream.py merge herdr-app    # merge it, keeping our changes
+```
+
+Conflicts are expected where this build removed something upstream still
+changes. Resolve them, `git add` them and run `git commit --no-edit`, or undo
+the merge with `git cherry-pick --abort`.
 
 ## License
 
