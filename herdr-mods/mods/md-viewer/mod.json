@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Markdown viewer",
+  "link_handlers": [{ "kind": "file", "pattern": "(?i)\\.(md|markdown|mdx)$" }],
+  "palette": [
+    { "title": "Markdown viewer", "command": "pane.split", "args": { "direction": "right", "mod": "md-viewer" }, "group": "Viewers", "words": "md markdown preview readme docs" },
+    { "title": "Markdown viewer in a new tab", "command": "tab.new", "args": { "mod": "md-viewer", "name": "Markdown" }, "group": "Viewers", "words": "md markdown preview readme docs" }
+  ]
+}
