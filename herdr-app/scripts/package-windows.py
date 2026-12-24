@@ -3,8 +3,10 @@
     python scripts/package-windows.py              -> dist/Herdr-internal-<version>-windows-x86_64.zip
     python scripts/package-windows.py --no-build   reuse the release binaries already built
 
-The bundle holds herdr-app, herdr-core (with ConPTY) and herdr-pets-win, plus
-install.cmd / install.ps1 that install all three without network access.
+The bundle holds herdr-app, herdr-core (with ConPTY), herdr-pets-win and
+herdr-mods, plus install.cmd / install.ps1 that install them without network
+access. <version> is this build's own, from the VERSION file at the top of the
+repository; VERSION.txt in the bundle lists the app and core versions too.
 """
 
 import argparse
@@ -23,11 +25,19 @@ import zipfile
 APP = Path(__file__).resolve().parents[1]
 CORE = APP.parent / "herdr-core"
 PETS = APP.parent / "herdr-pets-win"
+MODS = APP.parent / "herdr-mods"
+VERSION = APP.parent / "VERSION"
 TEMPLATE = APP / "distribution/internal"
 
 
 def version(cargo_toml):
     return re.search(r'^version = "(.+)"', cargo_toml.read_text(encoding="utf-8"), re.M).group(1)
+
+
+def versions():
+    return [f"Herdr internal {VERSION.read_text(encoding='utf-8').strip()}",
+            f"herdr-app {version(APP / 'Cargo.toml')}",
+            f"herdr-core {version(CORE / 'crates/herdr-core/Cargo.toml')}"]
 
 
 def powershell():
@@ -84,6 +94,13 @@ def stage(root):
     shutil.copytree(PETS / "herdr-app-mod", pets / "mod")
     shutil.copy2(PETS / "scripts/install-herdr-layout.js", pets)
 
+    mods = root / "mods"
+    # Without the typings `herdr-app check` leaves in the source folders.
+    shutil.copytree(MODS / "mods", mods / "mods", ignore=shutil.ignore_patterns("*.d.ts", "jsconfig.json"))
+    for name in ("install.ps1", "setup-layout.js", "README.md"):
+        shutil.copy2(MODS / name, mods)
+
+    (root / "VERSION.txt").write_text("\n".join(versions()) + "\n", encoding="utf-8")
     for name in ("install.cmd", "install.ps1", "README.txt"):
         shutil.copy2(TEMPLATE / name, root / name)
 
@@ -94,7 +111,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--no-build", action="store_true", help="reuse the existing release binaries")
     args = parser.parse_args()
-    for repo in (CORE, PETS):
+    for repo in (CORE, PETS, MODS):
         if not repo.is_dir():
             raise SystemExit(f"Check out {repo.name} beside herdr-app.")
 
@@ -102,7 +119,7 @@ def main():
     if not args.no_build:
         build(env)
 
-    name = f"Herdr-internal-{version(APP / 'Cargo.toml')}-windows-x86_64"
+    name = f"Herdr-internal-{VERSION.read_text(encoding='utf-8').strip()}-windows-x86_64"
     out = APP / "dist" / f"{name}.zip"
     out.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
@@ -115,7 +132,7 @@ def main():
                     z.write(path, path.relative_to(root.parent).as_posix())
         part.replace(out)
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
-    print(f"herdr-app {version(APP / 'Cargo.toml')}, herdr-core {version(CORE / 'crates/herdr-core/Cargo.toml')}")
+    print(", ".join(versions()))
     print(f"{out} ({out.stat().st_size // (1024 * 1024)} MB, sha256 {digest})")
 
 

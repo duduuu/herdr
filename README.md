@@ -16,7 +16,7 @@ The upstream release each folder is based on is recorded in `scripts/upstream.js
 
 - Telemetry, feedback, update downloads and remote machine connections are disabled.
 - macOS support is removed: Windows and Linux only.
-- An offline installer bundle for Windows (app, core and pets together).
+- An offline installer bundle for Windows (app, core, pets and mods together).
 
 Details: [`herdr-app/docs/internal/removed-features.md`](herdr-app/docs/internal/removed-features.md).
 
@@ -26,9 +26,11 @@ Download `Herdr-internal-*-windows-x86_64.zip` from
 [Releases](../../releases), extract it and run `install.cmd`.
 No admin rights or network access are needed. See `README.txt` inside the zip.
 
+Releases have their own version, in `VERSION`; each release lists the herdr-app and herdr-core versions it contains.
+
 ## Build
 
-The build scripts expect the three folders side by side, as here.
+The build scripts expect the folders side by side, as here.
 
 ```powershell
 git submodule update --init --depth 1                     # Ghostty sources

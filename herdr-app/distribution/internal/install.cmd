@@ -1,5 +1,5 @@
 @echo off
-rem Installs Herdr (app, core, pets) from this folder. Pass -NoPets to skip the pets.
+rem Installs Herdr (app, core, pets, mods) from this folder. Pass -NoPets or -NoMods to skip those.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
 set rc=%errorlevel%
 echo.

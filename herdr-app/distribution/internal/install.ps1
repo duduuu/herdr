@@ -4,9 +4,10 @@
 #   herdr-core -> %LOCALAPPDATA%\Programs\herdr-core  (running terminals keep running)
 #   herdr-app  -> %LOCALAPPDATA%\Programs\herdr-app   (Start menu: Herdr)
 #   Herdr Pets -> %LOCALAPPDATA%\Programs\herdr-pets  (+ its Herdr mod)
+#   Herdr mods -> the app home: Markdown and HTML viewers, automations
 #
-# Run install.cmd, or: powershell -ExecutionPolicy Bypass -File install.ps1 [-NoPets]
-param([switch]$NoPets)
+# Run install.cmd, or: powershell -ExecutionPolicy Bypass -File install.ps1 [-NoPets] [-NoMods]
+param([switch]$NoPets, [switch]$NoMods)
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -122,6 +123,13 @@ if (-not $NoPets) {
 
     if ($running.Count -gt 0) { Start-Process -FilePath $petsExe }
     Write-Host "Herdr Pets installed into $petsDir (mod: $modDir)."
+}
+
+# 4. Herdr mods. After the pets, whose installer writes their layout anew.
+if (-not $NoMods) {
+    Write-Host "Installing Herdr mods..." -ForegroundColor Cyan
+    $env:PATH = "$appDir;$env:PATH"  # they are checked against the Herdr installed above
+    & "$here\mods\install.ps1"
 }
 
 Write-Host ""
