@@ -2,7 +2,7 @@
 // for the shown space or all of them. Reads the agents' own records and changes nothing in them.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, TextView } from "gpui-base";
-import { appHome, checking, exec, knownAgents, layout, props, run, spaces, theme, window } from "herdr";
+import { appHome, checking, exec, home, knownAgents, layout, panes, props, run, spaces, theme, window } from "herdr";
 import { ago, filterSessions, messagesFrom, oneLine, resumeArgv, sessionsFrom } from "./records.js";
 
 const HERE = "mods/sessions", EVERY = 30000, PAGE = 100;
@@ -40,9 +40,13 @@ function onScreen() {
   return !panel || !body || (!panel.hidden && body.active === "sessions");
 }
 
+// Where a space is now: its first terminal's folder, as its name goes. The folder it was made in never changes.
+const placeOf = (space) => panes().find((p) => p.terminal && p.cwd && space.tabs.some((x) => x.id === p.tab))?.cwd || space.folder;
+
 export default class Sessions extends View {
   init(_props, cx) {
     this.sessions = []; this.scannedAt = 0; this.since = 0;
+    this.tops = new Map(); // folder -> its repo's top, or itself outside one
     this.scope = "space"; this.auto = false; this.limit = PAGE; this.query = "";
     this.input = InputState.new({ placeholder: "Search sessions" });
     this.input.on("change", (_e, cx) => { this.query = this.input.value(); this.limit = PAGE; cx.notify(); });
@@ -50,9 +54,23 @@ export default class Sessions extends View {
     cx.timer.every(1000, (cx) => { if (onScreen() && Date.now() - this.scannedAt > EVERY) this.scan(cx); });
   }
 
+  // Herdr names a space after its repo, so a folder inside one stands for the whole repo.
+  findTop(cwd, cx) {
+    if (!cwd || this.asked === cwd || checking()) return;
+    this.asked = cwd;
+    cx.spawn(async (cx) => {
+      const r = cwd === home() ? null : await exec("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { timeout: 10000 }).catch(() => null);
+      const top = (r?.code === 0 && r.stdout.trim()) || cwd;
+      if (this.tops.get(cwd) === top) return;
+      this.tops.set(cwd, top);
+      cx.notify();
+    });
+  }
+
   scan(cx) {
     if (this.scanning) return;
     this.scanning = true;
+    this.asked = null; // a folder can become a repo
     cx.notify();
     cx.spawn(async (cx) => {
       const started = Date.now();
@@ -112,9 +130,12 @@ export default class Sessions extends View {
       .child(div().flex_none().pt(1).text_size(11.5).text_color(t.dim).child(ago(s.time, now)));
   }
 
-  listPage(t) {
+  listPage(t, cx) {
     const space = spaces().find((s) => s.active), here = this.scope === "space";
-    const found = here && (!space || space.machine) ? [] : filterSessions(this.sessions, { root: here ? space.folder : undefined, query: this.query, auto: this.auto });
+    const cwd = here && space && !space.machine ? placeOf(space) : undefined;
+    this.findTop(cwd, cx);
+    const root = this.tops.get(cwd) ?? cwd;
+    const found = here && (!space || space.machine) ? [] : filterSessions(this.sessions, { root, query: this.query, auto: this.auto });
     const choice = (id, label) => div().id(`scope-${id}`).px(10).h(24).flex().items_center().rounded(6).cursor_pointer().text_size(12)
       .when(this.scope === id, (el) => el.bg(t.selected)).text_color(this.scope === id ? t.foreground : t.muted).hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { this.scope = id; this.limit = PAGE; cx.notify(); }).child(label);
@@ -156,7 +177,7 @@ export default class Sessions extends View {
         .when(!this.talk?.messages.length, (el) => el.child(div().text_size(12).text_color(this.talkError ? t.ansi1 : t.dim).child(this.talkError ?? (this.talk ? "No text in this session" : "Reading the conversation…")))));
   }
 
-  render() {
+  render(cx) {
     const t = theme(), bare = props()?.bare === true;
     return v_flex().id("sessions").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, (el) => el.rounded(10).bg(t.background).border_1().border_color(t.border))
@@ -165,6 +186,6 @@ export default class Sessions extends View {
         .child(div().font_medium().child("Sessions")).child(div().flex_1())
         .when(!this.open, (el) => el.child(div().id("sessions-refresh").cursor_pointer().text_size(12).text_color(t.dim).hover((s) => s.text_color(t.foreground))
           .on_click((_e, cx) => this.scan(cx)).child(this.scanning ? "Reading…" : "Refresh"))))
-      .child(this.open ? this.talkPage(t) : this.listPage(t));
+      .child(this.open ? this.talkPage(t) : this.listPage(t, cx));
   }
 }

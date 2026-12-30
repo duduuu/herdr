@@ -10,7 +10,7 @@ const { parse, slug } = await load("md-viewer/markdown.js");
 const { isMarkdown, languageOf } = await load("md-viewer/language.js");
 const { nextRun, describe, valid, when } = await load("automations/schedule.js");
 const { ago, filterSessions, inFolder, messagesFrom, resumeArgv, sessionsFrom } = await load("sessions/records.js");
-const { patchFiles, patchLayout, patchTabs } = createRequire(import.meta.url)("../setup-layout.js");
+const { patchChanges, patchFiles, patchLayout, patchTabs } = createRequire(import.meta.url)("../setup-layout.js");
 const cli = createRequire(import.meta.url)("../mods/automations/cli.cjs");
 const at = (...parts) => new Date(...parts).getTime();
 
@@ -87,6 +87,21 @@ test("the Files panel of this Herdr can be patched", () => {
   assert.throws(() => patchFiles("something else"), /have changed/);
 });
 
+test("Files and Changes stay with the space's first terminal, whichever pane is focused", () => {
+  const all = [{ pane: "v", mod: "md-viewer", tab: "a" }, { pane: "1", terminal: "t1", tab: "a", cwd: "/work" }, { pane: "2", terminal: "t2", tab: "b", cwd: "/other" }];
+  for (const [mod, patch] of [["files", patchFiles], ["changes", patchChanges]]) {
+    const text = patch(readFileSync(new URL(`../../herdr-app/defaults/mods/${mod}/main.js`, import.meta.url), "utf8"));
+    const body = text.match(/\nfunction location\(\) \{[\s\S]*?\n\}\n/)[0];
+    const at = (space, panes) => new Function("spaces", "panes", "focused", `${body} return location();`)(() => space ? [space] : [], () => panes, () => ({ pane: "2", tab: "b", cwd: "/other" }));
+    const space = { id: "s", active: true, folder: "/made", machine: null, tabs: [{ id: "a" }, { id: "b" }] };
+    assert.equal(at(space, all).cwd, "/work");
+    assert.equal(at(space, []).cwd, "/made");
+    assert.equal(at({ ...space, machine: "vps" }, all).on, "vps");
+    assert.equal(at(null, all).cwd, undefined);
+  }
+  assert.throws(() => patchChanges("something else"), /have changed/);
+});
+
 test("a layout is connected once; one without a Files panel is left alone", () => {
   const layout = { id: "root", children: [{ id: "files", content: { mod: "files", props: { bare: true } } }], link_handlers: ["mine"] };
   assert.ok(patchLayout(layout));
@@ -105,6 +120,7 @@ test("the tab bar of this Herdr gets a Sessions button; the layout its panel, on
   assert.ok(patchLayout(layout, { sessions: true }));
   assert.equal(JSON.stringify(layout).split('"mod":"sessions"').length, 2);
   assert.ok(JSON.stringify(layout).includes('"mod":"sheet-tabs-sessions"'));
+  assert.ok(JSON.stringify(layout).includes('"mod":"changes-space"') && !JSON.stringify(layout).includes('"mod":"changes"'));
   assert.ok(!patchLayout(layout, { sessions: true }));
 });
 

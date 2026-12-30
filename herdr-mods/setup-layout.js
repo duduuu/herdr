@@ -1,7 +1,8 @@
 // Connects the mods to the person's own layouts (run by install.ps1):
 // - builds files-viewer from Herdr's Files panel, which opens files in the viewer beside the terminal
 //   and .html in the browser
-// - puts it in the place of files, and adds the viewers' link handlers and the scheduler
+// - builds changes-space from Herdr's Changes panel; both panels stay in the space's folder
+// - puts them in the place of files and changes, and adds the viewers' link handlers and the scheduler
 // - builds sheet-tabs-sessions from Herdr's tab bar, with a Sessions button beside Files and
 //   Changes, and adds the sessions panel to the layouts that use that tab bar
 // Safe to run again: after a Herdr update it rebuilds from the new panel, and
@@ -18,22 +19,22 @@ function replaceOnce(text, target, replacement) {
   return text.replace(target, () => replacement);
 }
 
+// Herdr's panels follow the focused terminal. These follow the space's first one, which also names the space.
+function followSpace(text) {
+  text = replaceOnce(text, ", f = focused();\n  const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;",
+    ";\n  const pane = space && panes().find(p => p.terminal && p.cwd && space.tabs.some(t => t.id === p.tab));");
+  text = replaceOnce(text, 'const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;', "const on = space?.machine ?? null;");
+  return replaceOnce(text, "cwd: pane?.cwd || f?.cwd || space?.folder", "cwd: pane?.cwd || space?.folder");
+}
+
+const patchChanges = (source) => followSpace(source.replace(/\r\n/g, "\n"));
+
 function patchFiles(source) {
-  let text = source.replace(/\r\n/g, "\n");
+  let text = followSpace(source.replace(/\r\n/g, "\n"));
   text = replaceOnce(text, "\nfunction location() {", `
 import { openBeside, openInBrowser } from "./viewer.js";
 
-// A viewer has no folder of its own: keep showing that of the terminal beside it.
-let lastTerminal = null;
-function folderPane(f) {
-  const all = panes(), pane = all.find(p => p.pane === f.pane);
-  if (pane?.terminal) lastTerminal = pane.pane;
-  if (!pane || pane.terminal) return pane;
-  return all.find(p => p.pane === lastTerminal && p.tab === f.tab) ?? all.find(p => p.tab === f.tab && p.terminal) ?? pane;
-}
-
 function location() {`);
-  text = replaceOnce(text, "const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;", "const pane = f?.pane ? folderPane(f) : null;");
   text = replaceOnce(text, "entry.dir ? this.toggle(path, cx) : this.show(path, cx)", "entry.dir ? this.toggle(path, cx) : this.openFile(path, cx)");
   return replaceOnce(text, "\n  show(path, cx) {", `
   openFile(path, cx) {
@@ -73,6 +74,7 @@ function patchLayout(layout, { sessions = false } = {}) {
   const panels = all.filter((n) => ["files", "files-viewer"].includes(n.content?.mod));
   if (!panels.length) return false;
   for (const panel of panels) panel.content.mod = "files-viewer";
+  for (const n of all) if (n.content?.mod === "changes") n.content.mod = "changes-space";
   if (sessions) addSessions(all);
   const links = layout.link_handlers ?? [];
   layout.link_handlers = [...links, ...VIEWERS.filter((v) => !links.includes(v))];
@@ -88,6 +90,13 @@ function main(appHome) {
   fs.writeFileSync(path.join(to, "mod.json"), '{ "place": "none", "title": "Files" }\n');
   fs.writeFileSync(path.join(to, "main.js"), main);
   console.log(`Installed files-viewer -> ${to}`);
+
+  const changes = path.join(mods, "changes-space");
+  const changesMain = patchChanges(fs.readFileSync(path.join(mods, "changes", "main.js"), "utf8"));
+  fs.mkdirSync(changes, { recursive: true });
+  fs.writeFileSync(path.join(changes, "mod.json"), '{ "place": "none", "title": "Changes" }\n');
+  fs.writeFileSync(path.join(changes, "main.js"), changesMain);
+  console.log(`Installed changes-space -> ${changes}`);
 
   const sessions = fs.existsSync(path.join(mods, "sessions", "main.js"));
   if (sessions) {
@@ -111,5 +120,5 @@ function main(appHome) {
   }
 }
 
-module.exports = { patchFiles, patchLayout, patchTabs };
+module.exports = { patchChanges, patchFiles, patchLayout, patchTabs };
 if (require.main === module) main(process.argv[2]);
