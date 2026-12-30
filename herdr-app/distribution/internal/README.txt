@@ -15,7 +15,7 @@ Herdr 사내판 설치 (Windows x64)
 - herdr-core : %LOCALAPPDATA%\Programs\herdr-core  (hc 명령, PATH에 추가)
 - herdr-app  : %LOCALAPPDATA%\Programs\herdr-app   (시작 메뉴 "Herdr", PATH에 추가)
 - Herdr Pets : %LOCALAPPDATA%\Programs\herdr-pets  (+ Herdr 모드: %USERPROFILE%\.config\herdr-app\mods\herdr-pets)
-- Herdr mods : %USERPROFILE%\.config\herdr-app\mods  (Markdown/HTML viewer, 자동화. 사용법은 mods\README.md)
+- Herdr mods : %USERPROFILE%\.config\herdr-app\mods  (Markdown/HTML viewer, 자동화, 지난 대화 목록. 사용법은 mods\README.md)
   Claude Code나 Codex를 쓰는 PC에는 자동화를 관리하는 herdr-automations 스킬도 설치됩니다.
 
 처음 설치하는 PC라면 Herdr를 한 번 실행한 뒤 install.cmd 를 다시 실행하세요.
