@@ -46,12 +46,19 @@ impl SyntectHighlighter {
             return;
         }
 
-        let name = scopes.scopes.iter().rev().find_map(|scope| {
+        let mut names = scopes.scopes.iter().rev().map(|scope| {
             *self
                 .semantic_names
                 .entry(*scope)
                 .or_insert_with(|| semantic_name(*scope, self.syntax.name == "Markdown"))
         });
+        let mut name = names.by_ref().find_map(|name| name);
+        // JSON scopes a key as a string inside a key, so the outer scope decides.
+        if matches!(name, Some("string" | "string.escape" | "punctuation"))
+            && names.any(|outer| outer == Some("property"))
+        {
+            name = Some("property");
+        }
         if let Some(name) = name {
             self.highlights.push((range, name));
         }
@@ -188,6 +195,15 @@ fn semantic_name(scope: Scope, markdown: bool) -> Option<&'static str> {
         || scope.starts_with("support.type")
     {
         "type"
+    } else if scope.starts_with("meta.structure.dictionary.key")
+        || scope.starts_with("meta.mapping.key")
+        || scope.starts_with("entity.name.tag.yaml")
+    {
+        "property"
+    } else if scope.starts_with("entity.name.tag") {
+        "tag"
+    } else if scope.starts_with("entity.other.attribute-name") {
+        "attribute"
     } else if scope.starts_with("variable") {
         "variable"
     } else if scope.starts_with("constant") {
@@ -236,14 +252,16 @@ fn markup_name(scope: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
-/// HERDR: a Markdown name a mod gave no color takes the color of a code name,
-/// so a mod that themes `keyword`, `string` and `comment` themes Markdown too.
-fn markup_fallback(root: &str) -> Option<&'static str> {
+/// HERDR: a Markdown, data key or tag name a mod gave no color takes the color
+/// of a code name, so a mod that themes `keyword`, `string`, `comment`,
+/// `function` and `type` themes these too.
+fn name_fallback(root: &str) -> Option<&'static str> {
     Some(match root {
         "heading" | "strong" | "list" => "keyword",
         "code" => "string",
         "quote" => "comment",
-        "link" => "function",
+        "link" | "property" | "tag" => "function",
+        "attribute" => "type",
         _ => return None,
     })
 }
@@ -287,7 +305,7 @@ pub(crate) struct SyntaxStyles(pub std::collections::HashMap<String, gpui::Hsla>
 impl HighlightStyleResolver for SyntaxStyles {
     fn style(&self, name: &str) -> Option<HighlightStyle> {
         let root = name.split('.').next()?;
-        let fallback = markup_fallback(root);
+        let fallback = name_fallback(root);
         let color = self
             .0
             .get(name)
@@ -378,6 +396,37 @@ mod tests {
             assert!(names.contains(&expected), "{expected:?} not in {names:?}");
         }
         assert!(!names.iter().any(|(text, _)| text.contains("item with")));
+    }
+
+    #[test]
+    fn data_keys_differ_from_their_values() {
+        let names = highlight_names("json", "{\"key\": \"text\", \"on\": true, \"n\": 12}\n");
+        for expected in [
+            ("key", "property"),
+            ("\"", "property"),
+            ("text", "string"),
+            ("true", "constant"),
+            ("12", "number"),
+        ] {
+            assert!(names.contains(&expected), "{expected:?} not in {names:?}");
+        }
+        assert!(!names.contains(&("key", "string")), "{names:?}");
+        // A nested value is not part of the key that holds it.
+        let names = highlight_names("json", "{\"a\": {\"b\": [\"c\"]}}\n");
+        assert!(names.contains(&("b", "property")) && names.contains(&("c", "string")));
+
+        let names = highlight_names("yaml", "# note\nkey: text\n\"quoted\": 12\n");
+        for expected in [("key", "property"), ("text", "string"), ("12", "number")] {
+            assert!(names.contains(&expected), "{expected:?} not in {names:?}");
+        }
+
+        let names = highlight_names("xml", "<item id=\"1\">text</item>\n");
+        for expected in [("item", "tag"), ("id", "attribute")] {
+            assert!(names.contains(&expected), "{expected:?} not in {names:?}");
+        }
+        let blue = gpui::rgb(0x112233).into();
+        let styles = SyntaxStyles(HashMap::from([("function".into(), blue)]));
+        assert_eq!(styles.style("property").unwrap().color, Some(blue));
     }
 
     #[test]
