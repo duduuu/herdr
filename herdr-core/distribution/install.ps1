@@ -79,6 +79,9 @@ try {
         Copy-Item -Recurse -Force "$tmp\hc\herdr-core.exe", "$tmp\hc\conpty" $dir
         Write-Host "hc $version installed into $dir."
     }
+    # A folder in the official release, a file in this build: one cannot replace the other.
+    $notices = Join-Path $dir "THIRD-PARTY-NOTICES"
+    if (Test-Path -LiteralPath $notices -PathType Container) { Remove-Item -Recurse -Force -LiteralPath $notices }
     Copy-Item -Recurse -Force "$tmp\hc\THIRD-PARTY-NOTICES" $dir -ErrorAction SilentlyContinue
     if (-not (Get-Command hc -ErrorAction SilentlyContinue) -and -not (Test-Path (Join-Path $dir "hc.exe"))) {
         New-Item -ItemType HardLink -Path (Join-Path $dir "hc.exe") -Target $exe | Out-Null
