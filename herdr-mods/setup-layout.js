@@ -1,6 +1,8 @@
 // Connects the mods to the person's own layouts (run by install.ps1):
 // - builds files-viewer from Herdr's Files panel, which opens .md in the viewer and .html in the browser
 // - puts it in the place of files, and adds the viewers' link handlers and the scheduler
+// - builds sheet-tabs-sessions from Herdr's tab bar, with a Sessions button beside Files and
+//   Changes, and adds the sessions panel to the layouts that use that tab bar
 // Safe to run again: after a Herdr update it rebuilds from the new panel, and
 // after a Herdr Pets install it repairs the layout that install wrote anew.
 const fs = require("fs");
@@ -11,7 +13,7 @@ const VIEWERS = ["html-viewer", "md-viewer"];
 const FLOAT = { id: "automations-scheduler", content: { mod: "automations", props: { part: "scheduler" } }, edge: "bottom", align: "end" };
 
 function replaceOnce(text, target, replacement) {
-  if (text.split(target).length !== 2) throw new Error(`Herdr's Files panel has changed; update setup-layout.js. Looked for: ${target}`);
+  if (text.split(target).length !== 2) throw new Error(`Herdr's panels have changed; update setup-layout.js. Looked for: ${target}`);
   return text.replace(target, () => replacement);
 }
 
@@ -44,14 +46,34 @@ function location() {`);
   show(path, cx) {`);
 }
 
+function patchTabs(source) {
+  let text = source.replace(/\r\n/g, "\n");
+  text = replaceOnce(text, 'const enabled = shared("workspace.panels") ?? ["files", "changes"];', 'const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "sessions"];');
+  text = replaceOnce(text, '(enabled.includes("changes") ? 86 : 0);', '(enabled.includes("changes") ? 86 : 0) + 88;');
+  text = replaceOnce(text, 'panel === "files" || panel === "changes").length', '["files", "changes", "sessions"].includes(panel)).length');
+  const changes = '.when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))';
+  return replaceOnce(text, changes, `${changes}
+        .when(panelIcons, el => el.child(panelButton("sessions", "Sessions", "mods/sessions/sessions.svg")))`);
+}
+
 const nodes = (node) => [node, ...(node.children ?? []).flatMap(nodes)];
 
+// The panel and its button only work together: both or neither.
+function addSessions(all) {
+  const tabs = all.filter((n) => ["sheet-tabs", "sheet-tabs-sessions"].includes(n.content?.mod));
+  const body = all.find((n) => n.id === "panel-body" && n.type === "stack");
+  if (!tabs.length || !body) return;
+  for (const bar of tabs) bar.content.mod = "sheet-tabs-sessions";
+  if (!body.children.some((n) => n.id === "sessions")) body.children.push({ id: "sessions", type: "block", content: { mod: "sessions", props: { bare: true } } });
+}
+
 // Returns whether the layout changed. Only layouts with a Files panel are touched.
-function patchLayout(layout) {
+function patchLayout(layout, { sessions = false } = {}) {
   const before = JSON.stringify(layout), all = nodes(layout);
   const panels = all.filter((n) => ["files", "files-viewer"].includes(n.content?.mod));
   if (!panels.length) return false;
   for (const panel of panels) panel.content.mod = "files-viewer";
+  if (sessions) addSessions(all);
   const links = layout.link_handlers ?? [];
   layout.link_handlers = [...links, ...VIEWERS.filter((v) => !links.includes(v))];
   if (!all.some((n) => n.floating?.some((f) => f.content?.mod === "automations"))) layout.floating = [...(layout.floating ?? []), FLOAT];
@@ -67,16 +89,27 @@ function main(appHome) {
   fs.writeFileSync(path.join(to, "main.js"), main);
   console.log(`Installed files-viewer -> ${to}`);
 
+  const sessions = fs.existsSync(path.join(mods, "sessions", "main.js"));
+  if (sessions) {
+    const from = path.join(mods, "sheet-tabs"), bar = path.join(mods, "sheet-tabs-sessions");
+    const tabs = patchTabs(fs.readFileSync(path.join(from, "main.js"), "utf8"));
+    fs.mkdirSync(bar, { recursive: true });
+    for (const f of fs.readdirSync(from)) if (f.endsWith(".js") && f !== "main.js") fs.copyFileSync(path.join(from, f), path.join(bar, f));
+    fs.writeFileSync(path.join(bar, "mod.json"), '{ "place": "none", "title": "Sheet tabs with Sessions" }\n');
+    fs.writeFileSync(path.join(bar, "main.js"), tabs);
+    console.log(`Installed sheet-tabs-sessions -> ${bar}`);
+  }
+
   for (const file of fs.readdirSync(layouts)) {
     const name = path.basename(file, ".json");
     if (!file.endsWith(".json") || SHIPPED.includes(name)) continue;
     const at = path.join(layouts, file), layout = JSON.parse(fs.readFileSync(at, "utf8"));
-    if (!patchLayout(layout)) continue;
+    if (!patchLayout(layout, { sessions })) continue;
     fs.writeFileSync(`${at}.new`, `${JSON.stringify(layout, null, 2)}\n`);
     fs.renameSync(`${at}.new`, at);
     console.log(`Connected the layout ${name}`);
   }
 }
 
-module.exports = { patchFiles, patchLayout };
+module.exports = { patchFiles, patchLayout, patchTabs };
 if (require.main === module) main(process.argv[2]);

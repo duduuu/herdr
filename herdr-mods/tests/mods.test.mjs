@@ -8,7 +8,8 @@ import { test } from "node:test";
 const load = (path) => import(`data:text/javascript,${encodeURIComponent(readFileSync(new URL(`../mods/${path}`, import.meta.url), "utf8"))}`);
 const { parse, slug } = await load("md-viewer/markdown.js");
 const { nextRun, describe, valid, when } = await load("automations/schedule.js");
-const { patchFiles, patchLayout } = createRequire(import.meta.url)("../setup-layout.js");
+const { ago, filterSessions, inFolder, messagesFrom, resumeArgv, sessionsFrom } = await load("sessions/records.js");
+const { patchFiles, patchLayout, patchTabs } = createRequire(import.meta.url)("../setup-layout.js");
 const cli = createRequire(import.meta.url)("../mods/automations/cli.cjs");
 const at = (...parts) => new Date(...parts).getTime();
 
@@ -75,7 +76,7 @@ test("schedules are checked and read well", () => {
 test("the Files panel of this Herdr can be patched", () => {
   const text = patchFiles(readFileSync(new URL("../../herdr-app/defaults/mods/files/main.js", import.meta.url), "utf8"));
   assert.match(text, /this\.openFile\(path, cx\)/);
-  assert.throws(() => patchFiles("something else"), /has changed/);
+  assert.throws(() => patchFiles("something else"), /have changed/);
 });
 
 test("a layout is connected once; one without a Files panel is left alone", () => {
@@ -86,6 +87,76 @@ test("a layout is connected once; one without a Files panel is left alone", () =
   assert.equal(layout.floating.length, 1);
   assert.ok(!patchLayout(layout));
   assert.ok(!patchLayout({ id: "root", children: [] }));
+});
+
+test("the tab bar of this Herdr gets a Sessions button; the layout its panel, once", () => {
+  const text = patchTabs(readFileSync(new URL("../../herdr-app/defaults/mods/sheet-tabs/main.js", import.meta.url), "utf8"));
+  assert.match(text, /panelButton\("sessions"/);
+  assert.throws(() => patchTabs("something else"), /have changed/);
+  const layout = JSON.parse(readFileSync(new URL("../../herdr-app/defaults/layouts/main.json", import.meta.url), "utf8"));
+  assert.ok(patchLayout(layout, { sessions: true }));
+  assert.equal(JSON.stringify(layout).split('"mod":"sessions"').length, 2);
+  assert.ok(JSON.stringify(layout).includes('"mod":"sheet-tabs-sessions"'));
+  assert.ok(!patchLayout(layout, { sessions: true }));
+});
+
+const ID = "11111111-2222-3333-4444-555555555555";
+const claude = (extra) => JSON.stringify({ type: "user", message: { role: "user", content: 'fix "it"\nplease' }, entrypoint: "cli", cwd: "C:\\code\\한글", sessionId: ID, ...extra });
+
+test("each agent's records become sessions", () => {
+  const { sessions } = sessionsFrom([
+    `F\tclaude\t500\t9\tC:\\h\\p\\${ID}.jsonl`, `H\t{"type":"mode"}`, `H\t${claude()}`, `H\t{"type":"ai-title","aiTitle":"Fix it","sessionId":"x"}`,
+    `F\tcodex\t400\t9\tC:\\h\\rollout-2026-01-01T00-00-00-${ID}.jsonl`,
+    `H\t${JSON.stringify({ type: "session_meta", payload: { id: ID, cwd: "/w/app", originator: "codex-tui", source: "cli" } })}`,
+    `H\t${JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "hello" }] } })}`,
+    `I\t{"id":"${ID}","thread_name":"Greeting"}`,
+    `F\tpi\t300\t9\t/h/x.jsonl`, `H\t{"type":"session","version":3,"id":"pi-1","cwd":"/w/pi"}`,
+    `H\t{"type":"message","message":{"role":"user","content":"look"}}`, `H\t{"type":"session_info","id":"k","name":"Named"}`,
+    `O\t[{"id":"ses_1","title":"Open","directory":"/w/oc","time":600}]`,
+  ].join("\r\n"));
+  assert.deepEqual(sessions.map((s) => [s.agent, s.id, s.title, s.prompt, s.folder]), [
+    ["opencode", "ses_1", "Open", null, "/w/oc"],
+    ["claude", ID, "Fix it", 'fix "it" please', "C:\\code\\한글"],
+    ["codex", ID, "Greeting", "hello", "/w/app"],
+    ["pi", "pi-1", "Named", "look", "/w/pi"],
+  ]);
+});
+
+test("unchanged files keep what was read; deleted ones go; cut lines still read", () => {
+  const file = `F\tclaude\t5\t9\t/a/${ID}.jsonl`;
+  const { sessions } = sessionsFrom(`${file}\nH\t${claude()}`);
+  assert.equal(sessionsFrom(file, sessions).sessions[0].prompt, 'fix "it" please');
+  assert.equal(sessionsFrom("", sessions).sessions.length, 0);
+  const long = claude({ message: { role: "user", content: "x".repeat(9000) } });
+  const cut = sessionsFrom(`${file}\nH\t${long.slice(0, 4000)} ... ${long.slice(-2000)}`).sessions[0];
+  assert.equal(cut.prompt.length, 300);
+  assert.equal(cut.folder, "C:\\code\\한글");
+});
+
+test("a space lists its folder and below; scripted runs only when asked", () => {
+  assert.ok(inFolder("c:\\Code\\app\\src", "C:/code/app/"));
+  assert.ok(!inFolder("C:\\code\\app2", "C:\\code\\app"));
+  assert.ok(!inFolder("/W/app", "/w/app"));
+  const all = [{ agent: "pi", folder: "/w/a", title: "One" }, { agent: "claude", folder: "/w/b", prompt: "two", auto: true }];
+  assert.equal(filterSessions(all, { root: "/w", query: "", auto: false }).length, 1);
+  assert.equal(filterSessions(all, { query: "TWO", auto: true }).length, 1);
+  assert.equal(filterSessions(all, { root: "/x", query: "", auto: true }).length, 0);
+});
+
+test("a conversation shows the person's and the agent's words only", () => {
+  const { messages, dropped } = messagesFrom([
+    `M\t${claude()}`, `M\t${JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "a" }, { type: "tool_use" }] } })}`,
+    `M\t${JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "b" }] } })}`,
+    `M\t${claude({ message: { role: "user", content: "<command-name>x</command-name>" } })}`, "M\t{broken", "D\t3"].join("\n"));
+  assert.deepEqual(messages, [{ role: "user", text: 'fix "it"\nplease' }, { role: "assistant", text: "a\n\nb" }]);
+  assert.equal(dropped, 3);
+});
+
+test("sessions resume with each agent's own flags", () => {
+  assert.deepEqual(resumeArgv({ agent: "codex", id: "i" }, ["codex", "--no-daemon"]), ["codex", "--no-daemon", "resume", "i"]);
+  assert.deepEqual(resumeArgv({ agent: "claude", id: "i" }), ["claude", "--resume", "i"]);
+  assert.deepEqual(resumeArgv({ agent: "pi", id: "i", path: "/p.jsonl" }), ["pi", "--session", "/p.jsonl"]);
+  assert.equal(ago(0, 3 * 3600000), "3h");
 });
 
 test("the automations command reads what an agent writes", () => {
