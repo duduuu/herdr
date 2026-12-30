@@ -8,7 +8,7 @@ plus a desktop pets companion for Windows.
 | `herdr-app/` | Herdr desktop app (GPUI) | [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app) |
 | `herdr-core/` | `hc`, the terminal runtime the app talks to | [herdrdev/herdr-core](https://github.com/herdrdev/herdr-core) |
 | `herdr-pets-win/` | Desktop pets that react to agent status, and their Herdr mod | original |
-| `herdr-mods/` | Herdr mods: Markdown viewer, HTML viewer, scheduled automations | original |
+| `herdr-mods/` | Herdr mods: Markdown viewer, HTML viewer, scheduled automations, agent session history | original |
 
 The upstream release each folder is based on is recorded in `scripts/upstream.json`.
 

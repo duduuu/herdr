@@ -8,13 +8,14 @@ Herdr 데스크톱 앱에 붙는 mod 모음입니다. 앱을 다시 빌드할 �
 ```
 
 `%USERPROFILE%\.config\herdr-app\mods\` 에 복사됩니다. 지우려면 그 폴더를 삭제하면 됩니다.
-모두 명령 팔레트(`Ctrl+Shift+P`)에서 엽니다.
+명령 팔레트(`Ctrl+Shift+P`)에서 엽니다. `sessions` 만 Files / Changes 옆의 버튼으로 엽니다.
 
 | mod | 팔레트 | 하는 일 |
 |---|---|---|
 | `md-viewer` | Markdown viewer | Markdown 미리보기, 그 밖의 텍스트 파일은 색을 입혀 표시 |
 | `html-viewer` | HTML viewer | HTML 파일을 실제 브라우저 엔진으로 그려서 표시 |
 | `automations` | Automations | 에이전트나 명령을 주기적으로 실행 |
+| `sessions` | (탭 줄의 Sessions 버튼) | 에이전트와 나눈 지난 대화를 찾아보고 이어서 하기 |
 
 ## md-viewer
 
@@ -46,6 +47,20 @@ Herdr 안에서 보고 싶을 때만 팔레트에서 이 viewer를 여세요.
 파일을 클릭하면 옆 창의 viewer로 열리고, `.html` 만 기본 브라우저로 열립니다.
 Herdr가 업데이트되면 `install.ps1` 을 다시 실행해야 새 Files 패널이 반영됩니다.
 기본 레이아웃(`main`, `terminals`)은 Herdr가 시작할 때 되돌리므로 건드리지 않습니다.
+
+## sessions
+
+이 PC에 남아 있는 Claude Code, Codex, OpenCode, Pi의 대화 기록을 최신순으로 보여줍니다. 기록은 읽기만 합니다.
+
+- `Space` 는 지금 스페이스의 폴더와 그 아래에서 연 대화, `All` 은 전부입니다. 제목, 첫 질문, 폴더, 에이전트 이름으로 검색합니다.
+- 누르면 대화 내용이 나오고, `Resume` 을 누르면 그 폴더의 새 탭에서 이어집니다. 도구 실행 내역은 표시하지 않습니다.
+- `claude -p`, `codex exec` 처럼 스크립트가 실행한 기록은 숨겨져 있습니다. `Scripted` 를 켜면 보입니다.
+- OpenCode는 `opencode db` 명령으로 읽습니다. 이 명령이 없는 OpenCode 2.x는 지원하지 않습니다.
+- WSL이나 다른 기기에 있는 기록은 나오지 않습니다.
+- 기록 형식은 각 에이전트의 내부 형식이라 업데이트로 바뀔 수 있습니다. 읽는 부분은 `scan.ps1`(Linux는 `scan.sh`)과 `records.js` 입니다.
+
+설치하면 기본 탭 줄을 바탕으로 `sheet-tabs-sessions` 를 만들어 개인 레이아웃에 넣습니다. Files 패널과 같은 방식이라
+Node.js가 필요하고, Herdr가 업데이트되면 `install.ps1` 을 다시 실행해야 합니다.
 
 ## automations
 
