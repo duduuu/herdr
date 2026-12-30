@@ -1,5 +1,6 @@
 // Connects the mods to the person's own layouts (run by install.ps1):
-// - builds files-viewer from Herdr's Files panel, which opens .md in the viewer and .html in the browser
+// - builds files-viewer from Herdr's Files panel, which opens files in the viewer beside the terminal
+//   and .html in the browser
 // - puts it in the place of files, and adds the viewers' link handlers and the scheduler
 // Safe to run again: after a Herdr update it rebuilds from the new panel, and
 // after a Herdr Pets install it repairs the layout that install wrote anew.
@@ -34,9 +35,8 @@ function location() {`);
   text = replaceOnce(text, "entry.dir ? this.toggle(path, cx) : this.show(path, cx)", "entry.dir ? this.toggle(path, cx) : this.openFile(path, cx)");
   return replaceOnce(text, "\n  show(path, cx) {", `
   openFile(path, cx) {
-    const html = /\\.html?$/i.test(path);
-    if (this.on || !html && !/\\.(md|markdown|mdx)$/i.test(path)) return this.show(path, cx);
-    if (html) return openInBrowser(under(this.root, path));
+    if (this.on) return this.show(path, cx); // the viewer reads this computer's files only
+    if (/\\.html?$/i.test(path)) return openInBrowser(under(this.root, path));
     const f = focused();
     openBeside("md-viewer", under(this.root, path), f?.pane ? { pane: f.pane, tab: f.tab } : {});
   }

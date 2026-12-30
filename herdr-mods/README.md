@@ -12,7 +12,7 @@ Herdr 데스크톱 앱에 붙는 mod 모음입니다. 앱을 다시 빌드할 �
 
 | mod | 팔레트 | 하는 일 |
 |---|---|---|
-| `md-viewer` | Markdown viewer | Markdown 미리보기 |
+| `md-viewer` | Markdown viewer | Markdown 미리보기, 그 밖의 텍스트 파일은 색을 입혀 표시 |
 | `html-viewer` | HTML viewer | HTML 파일을 실제 브라우저 엔진으로 그려서 표시 |
 | `automations` | Automations | 에이전트나 명령을 주기적으로 실행 |
 
@@ -21,7 +21,12 @@ Herdr 데스크톱 앱에 붙는 mod 모음입니다. 앱을 다시 빌드할 �
 - 현재 폴더의 `.md` 목록에서 고르거나 `Browse…` 로 엽니다. 파일이 바뀌면 자동으로 갱신됩니다.
 - 목차(Outline), 원문 보기(Source), 문서 간 링크와 `#앵커` 이동, 한 줄을 차지하는 로컬 이미지(Windows).
 - 터미널에 찍힌 `.md` 경로를 Ctrl+클릭하면 옆 창에 열립니다. 역슬래시(`\`) 경로와 파일 이름만 있는 텍스트는 Herdr가 링크로 인식하지 않습니다.
-- 1 MiB 이하 UTF-8 파일만 엽니다. 웹 이미지는 표시하지 않습니다(사내 빌드는 mod의 네트워크를 차단).
+- Files 패널에서 누른 다른 텍스트 파일(JSON, YAML, 코드 등)도 같은 창에 구문 색과 함께 열립니다. 파일이 바뀌면 `Changed · Reload` 버튼이 나옵니다.
+  색은 Herdr에 내장된 문법으로 입힙니다. TOML, INI, TypeScript, PowerShell 등은 가장 비슷한 문법을 씁니다(`language.js`).
+  JSON과 YAML의 키를 값과 다른 색으로 구분하려면 이 저장소에서 빌드한 앱이 필요합니다.
+- 그림(PNG, JPG, GIF, WebP, BMP, SVG)은 창에 맞춰 보여줍니다(Windows, 16 MB까지). 창보다 크면 `100%` 버튼으로 원래 크기로 봅니다.
+  SVG는 `Source` 로 원문도 볼 수 있습니다. 그림이 바뀌면 파일을 다시 눌러야 반영됩니다.
+- 텍스트는 1 MiB 이하 UTF-8 파일만 엽니다. 웹 이미지는 표시하지 않습니다(사내 빌드는 mod의 네트워크를 차단).
 
 ## html-viewer
 
@@ -38,7 +43,7 @@ Herdr 안에서 보고 싶을 때만 팔레트에서 이 viewer를 여세요.
 ## Files 패널 연결
 
 설치하면 기본 Files 패널을 바탕으로 `files-viewer` 를 만들어 개인 레이아웃의 Files 자리에 넣습니다(Node.js 필요).
-`.md` 를 클릭하면 옆 창의 viewer로, `.html` 은 기본 브라우저로 열리고, 나머지 파일은 원래대로 패널 안에서 열립니다.
+파일을 클릭하면 옆 창의 viewer로 열리고, `.html` 만 기본 브라우저로 열립니다.
 Herdr가 업데이트되면 `install.ps1` 을 다시 실행해야 새 Files 패널이 반영됩니다.
 기본 레이아웃(`main`, `terminals`)은 Herdr가 시작할 때 되돌리므로 건드리지 않습니다.
 

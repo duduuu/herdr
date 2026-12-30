@@ -7,6 +7,7 @@ import { test } from "node:test";
 // The mod folders have no package.json, so load their modules as text.
 const load = (path) => import(`data:text/javascript,${encodeURIComponent(readFileSync(new URL(`../mods/${path}`, import.meta.url), "utf8"))}`);
 const { parse, slug } = await load("md-viewer/markdown.js");
+const { isMarkdown, languageOf } = await load("md-viewer/language.js");
 const { nextRun, describe, valid, when } = await load("automations/schedule.js");
 const { patchFiles, patchLayout } = createRequire(import.meta.url)("../setup-layout.js");
 const cli = createRequire(import.meta.url)("../mods/automations/cli.cjs");
@@ -70,6 +71,13 @@ test("schedules are checked and read well", () => {
   assert.equal(describe({ kind: "at", time: "09:00", days: [5, 4, 3, 2, 1] }), "Weekdays at 09:00");
   assert.equal(describe({ kind: "at", time: "09:00", days: [0, 1] }), "Mon, Sun at 09:00");
   assert.equal(when(at(2026, 0, 6, 9, 5), at(2026, 0, 5, 23, 0)), "tomorrow 09:05");
+});
+
+test("files find the syntax that colors them", () => {
+  const cases = { "a/package.json": "json", "tsconfig.jsonc": "json", "C:\\x\\App.TSX": "js", "Cargo.toml": "python", "Cargo.lock": "python",
+    ".env.local": "properties", Dockerfile: "bash", Makefile: "makefile", "x.yml": "yml", "main.rs": "rs", ".gitignore": "bash" };
+  for (const [file, language] of Object.entries(cases)) assert.equal(languageOf(file), language, file);
+  assert.ok(isMarkdown("a/README.MD") && !isMarkdown("a/md") && !isMarkdown("x.json"));
 });
 
 test("the Files panel of this Herdr can be patched", () => {
